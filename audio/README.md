@@ -1,0 +1,37 @@
+# DUET 原声音频
+
+这三首是作者提供的原创曲目，WAV 母带保留在工作区 `C:\2025\RW\music`。
+
+网页版本为了让浏览器加载更快，转成了 192kbps AAC / M4A；播放时使用 Web Audio `fetch + decodeAudioData`，因此需要用本地 HTTP 服务或 GitHub Pages 打开，不能直接双击 `index.html`。
+
+| 网页文件 | 原曲 | 时长 |
+|---|---|---|
+| `luminous-glenhaven.m4a` | Luminous Glenhaven | 3:40 |
+| `lantern-winter-journey.m4a` | Lantern Winter Journey | 3:50 |
+| `retro-funk-algebra.m4a` | Retro Funk Algebra | 3:12 |
+
+如果以后要换回无损 WAV，只需把 `THEMES` 里的 `audio.src` 指向新的 `.wav` 文件，并相应调整 `audio.duration`。
+
+## 拍点与段落分析
+
+`analysis.json` 是对这三首 WAV 做的离线分析：
+
+- `bpm`：估算速度；
+- `beats`：动态规划节拍跟踪得到的真实拍点时间（秒，相对音频开头）；
+- `sectionEnds`：按 bar-level novelty 检测出的五个段落终点；
+- `key`：调性估计。
+
+`index.html` 里的 `AUDIO_ANALYSIS` 是从这个 JSON 嵌入的。修改 JSON 后运行：
+
+```bash
+python tools/embed_analysis.py
+```
+
+如果改了 WAV，重新跑分析：
+
+```bash
+python tools/analyze_tracks.py
+python tools/embed_analysis.py
+```
+
+段落检测是启发式的；如果你听出某一段边界不对，可以直接改 `sectionEnds` 里的秒数再嵌入。拍点对齐依赖节拍跟踪，如果某一首整体偏移，改 `beats` 或把偏移量告诉我。
