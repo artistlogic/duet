@@ -317,7 +317,7 @@ let playerCount = 0, aiCount = 0;
 let currentAct = 0;
 let lastString = -1, playerMemory = [], aiLeadStep = 0, aiLineStep = 0, chapterTimer = null;
 let bgNormal = null, bgHanded = null;
-let trackSource = null, trackGain = null;
+let trackGain = null, audioTrack = null, trackNode = null;
 let shake = 0;
 const heldLanes = new Set();
 const pointerLanes = new Map();
@@ -1042,8 +1042,15 @@ function playWood(when, gain = 0.022){
   osc.start(when); osc.stop(when + 0.08);
 }
 
+function stopAudioTrack(){
+  if (audioTrack){ try { audioTrack.pause(); } catch(e){} }
+  if (trackNode){ try { trackNode.disconnect(); } catch(e){} }
+  audioTrack = null; trackNode = null;
+}
+
 function currentElapsed(){
   if (!started) return 0;
+  if (theme.audio && audioTrack) return audioTrack.currentTime + MUSIC_OFFSET;
   const now = paused ? pauseAt : performance.now();
   return (now - startPerf) / 1000;
 }
@@ -2120,6 +2127,7 @@ function pausePiece(){
   paused = true;
   pauseAt = performance.now();
   heldLanes.clear(); pointerLanes.clear();
+  if (audioTrack){ try { audioTrack.pause(); } catch(e){} }
   try { if (actx) actx.suspend(); } catch(e){}
   if (schedulerId){ clearInterval(schedulerId); schedulerId = null; }
   pauseScreen.classList.remove('hidden');
@@ -2135,7 +2143,9 @@ async function resumePiece(){
   paused = false;
   pauseScreen.classList.add('hidden');
   try { if (actx) await actx.resume(); } catch(e){}
-  if (!theme.audio){
+  if (theme.audio){
+    if (audioTrack){ try { await audioTrack.play(); } catch(e){} }
+  } else {
     const el = currentElapsed();
     const st = Math.max(0, Math.round((el - MUSIC_OFFSET) / STEP));
     startMusic(st);
@@ -2155,23 +2165,27 @@ async function start(themeId){
   stopCarousel();
   if (!actx) initAudio();
   try { await actx.resume(); } catch(e){}
-  let audioBuffer = null;
   const sb = $('startBtn');
   if (theme.audio){
     if (sb) sb.textContent = '加 载 原 曲 …';
     try {
-      const res = await fetch(theme.audio.src);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      audioBuffer = await actx.decodeAudioData(await res.arrayBuffer());
+      // 用 HTMLAudioElement 流式播放：不要求先下载/解码完整 5MB 文件
+      stopAudioTrack();
+      audioTrack = new Audio(theme.audio.src);
+      audioTrack.preload = 'auto';
+      audioTrack.playsInline = true;
+      trackNode = actx.createMediaElementSource(audioTrack);
+      trackNode.connect(trackGain);
+      await audioTrack.play();
     } catch (e) {
+      stopAudioTrack();
       if (sb) sb.textContent = `开 始 合 奏 · ${theme.name}`;
-      themeLine.textContent = '原曲加载失败：请用本地服务器打开，或换 Chrome / Edge 试试';
+      themeLine.textContent = '原曲加载失败：请检查网络，或换 Chrome / Edge 试试';
       starting = false;
       return;
     }
   }
   started = true; ended = false; handed = false;
-  trackSource = null;
   paused = false; pauseAt = 0;
   playerCount = 0; aiCount = 0; currentAct = 0;
   playerMemory = []; aiLeadStep = 0; aiLineStep = 0; lastString = -1; lastNoteAt = 0;
@@ -2197,11 +2211,8 @@ async function start(themeId){
   master.gain.cancelScheduledValues(t);
   master.gain.setValueAtTime(0.0001, t);
   master.gain.linearRampToValueAtTime(0.8, t + 1.2);
-  if (audioBuffer){
-    trackSource = actx.createBufferSource();
-    trackSource.buffer = audioBuffer;
-    trackSource.connect(trackGain);
-    trackSource.start(actx.currentTime + MUSIC_OFFSET);
+  if (theme.audio){
+    // HTMLAudioElement 已开始播放；master 淡入在上一段完成
   } else {
     startMusic();
   }
@@ -2213,6 +2224,7 @@ function endPiece(){
   ended = true;
   started = true;
   handed = false;
+  const endedTrack = audioTrack;
   heldLanes.clear(); pointerLanes.clear();
   leadPill.textContent = '你主奏'; leadPill.classList.remove('ai');
   handBtn.classList.remove('active');
@@ -2230,10 +2242,7 @@ function endPiece(){
     master.gain.linearRampToValueAtTime(0.0001, t + 3.2);
   }
   setTimeout(() => {
-    if (trackSource){
-      try { trackSource.stop(); } catch(e){}
-      trackSource = null;
-    }
+    if (audioTrack === endedTrack) stopAudioTrack();
   }, 3400);
   setTimeout(() => {
     endStats.innerHTML = `你接住了 <b>${guideHits}</b> / <b>${guideTotal}</b> 个音　·　最好连击 <b>${bestCombo}</b><br/>AI 补上了 <b>${guideMisses + aiTaken}</b> 个音　·　它记住了你最近的 <b>${playerMemory.length}</b> 个音<br/>一段只属于这次的声音`;
@@ -2245,16 +2254,17 @@ async function again(){
   pauseScreen.classList.add('hidden');
   paused = false; pauseAt = 0;
   endScreen.classList.add('hidden');
+  stopAudioTrack();
   try { if (actx) await actx.close(); } catch(e){}
-  actx = null; trackSource = null; started = false; ended = false; starting = false;
+  actx = null; started = false; ended = false; starting = false;
   initAudio();
   await start();
 }
 
 function showTitle(){
   if (schedulerId){ clearInterval(schedulerId); schedulerId = null; }
+  stopAudioTrack();
   if (actx){ try { actx.close(); } catch(e){} actx = null; }
-  trackSource = null;
   starting = false;
   heldLanes.clear(); pointerLanes.clear();
   started = false; ended = false; handed = false;

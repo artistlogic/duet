@@ -153,12 +153,12 @@
 ## 🚀 运行
 
 ```bash
-# 原声曲目会 fetch 音频；请用本地服务，或部署到 GitHub Pages
+# 原声通过 HTMLAudioElement 流式播放；建议用本地服务或 GitHub Pages
 python -m http.server 8000
 # 打开 http://localhost:8000
 ```
 
-原声曲目需要本地服务；`file://` 下会被浏览器阻止 fetch。  
+原声使用 HTMLAudioElement 流式播放；`file://` 下可能受浏览器策略影响，建议用本地服务或 GitHub Pages。  
 需要用户先点主题，浏览器才允许播放音频。
 
 ## ⚠️ 边界

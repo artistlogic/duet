@@ -2,7 +2,7 @@
 
 这三首是项目原创曲目；WAV 母带不随仓库公开。
 
-网页版本为了让浏览器加载更快，转成了 192kbps AAC / M4A；播放时使用 Web Audio `fetch + decodeAudioData`，因此需要用本地 HTTP 服务或 GitHub Pages 打开，不能直接双击 `index.html`。
+网页版本为了让浏览器加载更快，转成了 192kbps AAC / M4A；播放时使用 HTMLAudioElement 流式播放，并通过 Web Audio `MediaElementSource` 接入现场音效与频谱。建议用本地 HTTP 服务或 GitHub Pages 打开；`file://` 可能受浏览器策略影响。
 
 | 网页文件 | 原曲 | 时长 |
 |---|---|---|
