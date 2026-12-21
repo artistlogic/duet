@@ -2,15 +2,20 @@
 
 这三首是项目原创曲目；WAV 母带不随仓库公开。
 
-网页版本为了让浏览器加载更快，转成了 192kbps AAC / M4A；播放时使用 HTMLAudioElement 流式播放，并通过 Web Audio `MediaElementSource` 接入现场音效与频谱。建议用本地 HTTP 服务或 GitHub Pages 打开；`file://` 可能受浏览器策略影响。
+网页版本给了两种编码：
+
+- 优先：64kbps Opus / WebM（Chrome / Edge / Firefox，流式播放，起播更快、更不容易卡）；
+- 回退：96kbps AAC / M4A（Safari 等不支持 WebM Opus 的浏览器）。
+
+播放时使用 HTMLAudioElement 流式播放，并通过 Web Audio `MediaElementSource` 接入现场音效与频谱。建议用本地 HTTP 服务或 GitHub Pages 打开；`file://` 可能受浏览器策略影响。
 
 | 网页文件 | 原曲 | 时长 |
 |---|---|---|
-| `luminous-glenhaven.m4a` | Luminous Glenhaven | 3:40 |
-| `lantern-winter-journey.m4a` | Lantern Winter Journey | 3:50 |
-| `retro-funk-algebra.m4a` | Retro Funk Algebra | 3:12 |
+| `luminous-glenhaven.webm` / `.m4a` | Luminous Glenhaven | 3:40 |
+| `lantern-winter-journey.webm` / `.m4a` | Lantern Winter Journey | 3:50 |
+| `retro-funk-algebra.webm` / `.m4a` | Retro Funk Algebra | 3:12 |
 
-如果以后要换回无损 WAV，只需把 `THEMES` 里的 `audio.src` 指向新的 `.wav` 文件，并相应调整 `audio.duration`。
+如果以后要换回无损 WAV，把 `THEMES` 里的 `audio.sources` 指向新的 `.wav` 文件，并相应调整 `audio.duration`。
 
 ## 拍点与段落分析
 

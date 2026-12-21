@@ -33,8 +33,15 @@
     padding:10px 16px;font-size:12px;letter-spacing:.06em;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
   .handBtn.active{border-color:var(--cool);color:var(--cool);box-shadow:0 0 24px rgba(102,217,255,.25)}
   body.playing .handBtn{display:block}
+  .boot{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    background:radial-gradient(900px 600px at 50% 42%, #101b34 0, #070a14 70%);pointer-events:none;transition:opacity .45s ease}
+  .boot.done{opacity:0}
+  .bootMark{font-size:clamp(42px,8vw,86px);font-weight:800;letter-spacing:.24em;
+    background:linear-gradient(100deg,#ffe7a6,#ff8fb1 48%,#66d9ff);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 30px rgba(102,217,255,.18))}
+  .bootSub{font-size:10px;letter-spacing:.3em;color:var(--muted)}
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-    background:radial-gradient(1000px 600px at 50% 42%,rgba(12,18,38,.35),rgba(4,6,14,.86));backdrop-filter:blur(2px);
+    background:radial-gradient(1000px 600px at 50% 42%,rgba(12,18,38,.35),rgba(4,6,14,.86));backdrop-filter:blur(1px);
     text-align:center;padding:24px;pointer-events:auto}
   .overlay.hidden{display:none}
   .overlay:not(.hidden){animation:fadeIn .5s ease-out}
@@ -110,7 +117,7 @@
     .handBtn{right:14px;bottom:18px;padding:9px 12px;font-size:11px}
     .tiny{bottom:12px}
   }
-  #startScreen{background:radial-gradient(1100px 700px at 50% 38%, rgba(8,14,32,.26), rgba(3,5,12,.86));backdrop-filter:blur(1px)}
+  #startScreen{background:radial-gradient(1100px 700px at 50% 38%, rgba(8,14,32,.26), rgba(3,5,12,.86));backdrop-filter:none}
   #startScreen::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
     background-image:linear-gradient(rgba(102,217,255,.055) 1px, transparent 1px),linear-gradient(90deg, rgba(102,217,255,.055) 1px, transparent 1px);
     background-size:58px 58px;mask-image:radial-gradient(circle at 50% 42%, #000 8%, transparent 72%)}
@@ -123,7 +130,7 @@
   .startTop{margin-bottom:2px}
   .glassCard{width:min(650px,74vw);min-height:218px;padding:20px 28px;border-radius:24px;
     background:linear-gradient(145deg, rgba(20,26,48,.52), rgba(8,12,24,.30));
-    border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(18px) saturate(1.25);
+    border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px) saturate(1.1);
     box-shadow:0 24px 80px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12);
     display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:28px;text-align:left;
     position:relative;overflow:hidden}
@@ -192,6 +199,7 @@
 </style>
 </head>
 <body>
+<div class="boot" id="boot"><div class="bootMark">DUET</div><div class="bootSub">LOADING SOUND SYSTEM</div></div>
 <canvas id="stage"></canvas>
 <div class="ui">
   <header>
@@ -302,6 +310,8 @@ let raf = null, lastFrame = 0;
 let notes = [], sparks = [], ripples = [];
 let guide = [], guideTotal = 0, guideHits = 0, guideMisses = 0, aiTaken = 0;
 let combo = 0, bestCombo = 0, judgements = [], beams = [];
+let bigComboShown = -1;
+let lastDraw = 0;
 let strings = new Array(10).fill(0);
 let pointer = { x: innerWidth / 2, y: innerHeight / 2, active: false };
 let handed = false;
@@ -341,7 +351,7 @@ const THEMES = {
     sub: '原声专辑 · 88.8 BPM',
     en: 'Luminous Glenhaven',
     bpm: 88.8,
-    audio: { src: 'audio/luminous-glenhaven.m4a', duration: 220 },
+    audio: { sources: [{ src: 'audio/luminous-glenhaven.webm', type: 'audio/webm; codecs=opus' }, { src: 'audio/luminous-glenhaven.m4a', type: 'audio/mp4' }], duration: 220 },
     chords: [
       [43, 47, 50, 55, 59, 62], // G
       [40, 47, 52, 55, 59, 64], // Em
@@ -369,7 +379,7 @@ const THEMES = {
     sub: '原声专辑 · 108.1 BPM',
     en: 'Lantern Winter Journey',
     bpm: 108.1,
-    audio: { src: 'audio/lantern-winter-journey.m4a', duration: 230 },
+    audio: { sources: [{ src: 'audio/lantern-winter-journey.webm', type: 'audio/webm; codecs=opus' }, { src: 'audio/lantern-winter-journey.m4a', type: 'audio/mp4' }], duration: 230 },
     chords: [
       [40, 47, 52, 55, 59, 62], // Em
       [36, 43, 48, 52, 55, 59], // C
@@ -397,7 +407,7 @@ const THEMES = {
     sub: '原声专辑 · 118.8 BPM',
     en: 'Retro Funk Algebra',
     bpm: 118.8,
-    audio: { src: 'audio/retro-funk-algebra.m4a', duration: 192 },
+    audio: { sources: [{ src: 'audio/retro-funk-algebra.webm', type: 'audio/webm; codecs=opus' }, { src: 'audio/retro-funk-algebra.m4a', type: 'audio/mp4' }], duration: 192 },
     chords: [
       [45, 52, 57, 60, 64, 69], // Am
       [41, 48, 53, 57, 60, 65], // F
@@ -742,8 +752,11 @@ function checkedBackground(handed){
 }
 
 function resize(){
-  DPR = Math.min(2, window.devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
+  DPR = Math.min(1.5, window.devicePixelRatio || 1);
+  // 高分屏 + 大窗口下限制 canvas 总像素，避免偶发 GPU 黑屏 / 掉帧
+  DPR = Math.min(DPR, Math.sqrt(3800000 / Math.max(1, W * H)));
+  DPR = Math.max(0.7, DPR);
   HIT_Y = H * 0.78;
   canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
@@ -1159,13 +1172,19 @@ function updateStats(){
   document.body.classList.toggle('fever', combo >= 8);
   if (bigCombo){
     if (combo >= 2){
-      bigCombo.textContent = combo;
-      bigCombo.classList.add('show');
-      bigCombo.classList.remove('pop');
-      void bigCombo.offsetWidth;
-      bigCombo.classList.add('pop');
+      if (bigComboShown !== combo){
+        bigComboShown = combo;
+        bigCombo.textContent = combo;
+        bigCombo.classList.add('show');
+        bigCombo.classList.remove('pop');
+        void bigCombo.offsetWidth;
+        bigCombo.classList.add('pop');
+      }
     } else {
-      bigCombo.classList.remove('show', 'pop');
+      if (bigComboShown !== -1){
+        bigComboShown = -1;
+        bigCombo.classList.remove('show', 'pop');
+      }
     }
   }
 }
@@ -2169,9 +2188,12 @@ async function start(themeId){
   if (theme.audio){
     if (sb) sb.textContent = '加 载 原 曲 …';
     try {
-      // 用 HTMLAudioElement 流式播放：不要求先下载/解码完整 5MB 文件
+      // 用 HTMLAudioElement 流式播放；优先 Opus/WebM，Safari 回退到 AAC/M4A
       stopAudioTrack();
-      audioTrack = new Audio(theme.audio.src);
+      const sources = theme.audio.sources || [{ src: theme.audio.src }];
+      const probe = new Audio();
+      const chosen = sources.find(s => !s.type || probe.canPlayType(s.type)) || sources[sources.length - 1];
+      audioTrack = new Audio(chosen.src);
       audioTrack.preload = 'auto';
       audioTrack.playsInline = true;
       trackNode = actx.createMediaElementSource(audioTrack);
@@ -2381,7 +2403,11 @@ function frame(t){
     if (el >= TOTAL) endPiece();
   }
   if (!paused) updateVisuals(dt);
-  draw(t);
+  // 120Hz 屏幕不必绘制 120 帧；把渲染控制在约 60fps
+  if (!lastDraw || now - lastDraw >= 0.015){
+    draw(t);
+    lastDraw = now;
+  }
   raf = requestAnimationFrame(frame);
 }
 
@@ -2390,6 +2416,13 @@ updateCarousel();
 scheduleCarousel();
 draw(0);
 raf = requestAnimationFrame(frame);
+const boot = $('boot');
+if (boot){
+  requestAnimationFrame(() => {
+    boot.classList.add('done');
+    setTimeout(() => boot.remove(), 700);
+  });
+}
 </script>
 </body>
 </html>

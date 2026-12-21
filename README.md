@@ -9,7 +9,7 @@
 
 ## 🎧 原声专辑（3 首）
 
-> 原曲为项目原创曲目；网页使用 192kbps AAC/M4A（`audio/`）。详见 [audio/README.md](audio/README.md)。
+> 原曲为项目原创曲目；网页优先使用 64kbps Opus/WebM，Safari 回退到 96kbps AAC/M4A（`audio/`）。详见 [audio/README.md](audio/README.md)。
 
 | 主题 | 原曲 | 调 / 速度 | 时长 | 画面 |
 |---|---|---|---|---|
@@ -136,7 +136,7 @@
 
 ## 🔊 声音
 
-- 原声专辑：完整 AAC/M4A（192kbps）；播放完整原曲。
+- 原声专辑：64kbps Opus/WebM 优先（流式播放），Safari 回退到 96kbps AAC/M4A；播放完整原曲。
 - 主页只播放原声三首；现场拨弦、AI 补位、长按与和弦音效由 Web Audio 实时合成。
 - 原声模式里，现场层只保留低音量拨弦与 AI 补位；原曲是主体。
 - 旧合成主题的 pad / 鼓 / 低音 / 琶音引擎仍在代码里，但不再出现在轮播。
@@ -147,7 +147,10 @@
 - 音符只在落点附近渲染；未到窗口的光点不画。
 - 背景渐变缓存；音符光晕用预渲染贴图；无每粒子 `shadowBlur`。
 - 粒子上限：60 音符 / 110 火花 / 18 涟漪。
-- 频谱每帧一次；DPR 上限 2。
+- 频谱每帧一次；DPR 自适应上限 1.5，并限制 canvas 总像素约 3.8M，避免大窗口 / 高分屏 GPU 压力；
+- 渲染约 60fps 上限，120Hz 屏幕不重复绘制；
+- 原声优先 64kbps Opus/WebM，Safari 回退 96kbps AAC/M4A；HTMLAudioElement 流式播放，不等整个文件下载完；
+- 首屏有 loading 层；轮播玻璃卡降低 backdrop blur，避免偶发黑屏时完全无反馈。 
 - `prefers-reduced-motion`：减少星点、关闭火花与灯塔光束。
 
 ## 🚀 运行
