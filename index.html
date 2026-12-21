@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>DUET · 与 AI 合奏</title>
+<style>
+  :root{ --warm:#ffd166; --cool:#66d9ff; --pink:#ff8fb1; --ink:#f2f4ff; --muted:#9aa3c7; }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:#070a14;color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .ui{position:fixed;inset:0;pointer-events:none;z-index:2}
+  header{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;
+    padding:18px 22px}
+  .brand{font-weight:800;letter-spacing:.28em;font-size:15px}
+  .brand span{font-weight:400;letter-spacing:.08em;font-size:11px;color:var(--muted);margin-left:10px}
+  .icon{border:1px solid rgba(255,255,255,.16);background:rgba(10,14,28,.45);color:var(--ink);
+    border-radius:10px;width:34px;height:34px;cursor:pointer;font-size:15px;pointer-events:auto}
+  .center{position:absolute;left:0;right:0;top:82px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+  .act{font-size:12px;letter-spacing:.26em;color:var(--muted);opacity:0;transition:opacity .4s}
+  .act.show{opacity:1}
+  .pill{border:1px solid rgba(255,255,255,.16);background:rgba(10,14,28,.5);border-radius:999px;padding:4px 12px;
+    font-size:11px;letter-spacing:.12em;color:var(--warm);transition:all .25s}
+  .pill.ai{color:var(--cool);border-color:rgba(102,217,255,.45);background:rgba(30,70,100,.35);animation:leadPulse 1.6s ease-in-out infinite}
+  @keyframes leadPulse{50%{box-shadow:0 0 22px rgba(102,217,255,.35)}}
+  .hint{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);font-size:12px;color:var(--muted);
+    letter-spacing:.06em;text-align:center;opacity:0;transition:opacity .4s;white-space:nowrap}
+  .hint.show{opacity:1}
+  .handBtn{position:absolute;right:22px;bottom:28px;pointer-events:auto;display:none;
+    border:1px solid rgba(255,255,255,.18);background:rgba(10,14,28,.55);color:var(--ink);border-radius:999px;
+    padding:10px 16px;font-size:12px;letter-spacing:.06em;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+  .handBtn.active{border-color:var(--cool);color:var(--cool);box-shadow:0 0 24px rgba(102,217,255,.25)}
+  body.playing .handBtn{display:block}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(1000px 600px at 50% 42%,rgba(12,18,38,.35),rgba(4,6,14,.86));backdrop-filter:blur(2px);
+    text-align:center;padding:24px;pointer-events:auto}
+  .overlay.hidden{display:none}
+  .overlay:not(.hidden){animation:fadeIn .5s ease-out}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  h1{margin:0;font-size:clamp(64px,13vw,150px);font-weight:800;letter-spacing:.16em;line-height:.95;
+    background:linear-gradient(100deg,#ffe7a6,#ff8fb1 48%,#66d9ff);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 40px rgba(102,217,255,.18))}
+  .sub{margin:14px 0 30px;color:var(--muted);font-size:13px;letter-spacing:.18em;line-height:1.9}
+  .sub b{color:var(--ink);font-weight:600}
+  .startBtn{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:var(--ink);
+    border-radius:999px;padding:14px 44px;font-size:14px;letter-spacing:.3em;cursor:pointer;transition:all .2s}
+  .startBtn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.4);transform:translateY(-1px)}
+  .tiny{position:absolute;bottom:20px;left:0;right:0;text-align:center;color:rgba(154,163,199,.6);font-size:10px;letter-spacing:.14em}
+  .meter{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);display:none;align-items:center;gap:10px;
+    font-size:10px;letter-spacing:.2em;color:var(--muted);pointer-events:none}
+  body.playing .meter{display:flex}
+  .meter .bar{position:relative;width:120px;height:4px;border-radius:999px;
+    background:linear-gradient(90deg,rgba(255,209,102,.55),rgba(102,217,255,.55))}
+  .meter .bar i{position:absolute;top:50%;left:8%;width:12px;height:12px;border-radius:50%;background:var(--warm);
+    transform:translate(-50%,-50%);transition:left .35s,background .35s;box-shadow:0 0 12px rgba(255,209,102,.8)}
+  .meter.ai .bar i{left:92%;background:var(--cool);box-shadow:0 0 12px rgba(102,217,255,.9)}
+  .chapter{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;padding:0 20px;
+    pointer-events:none;opacity:0;transition:opacity .9s;z-index:1}
+  .chapter.show{opacity:1}
+  .chapter .kicker{font-size:11px;letter-spacing:.34em;color:var(--muted)}
+  .chapter .line{margin-top:10px;font-size:clamp(20px,3.2vw,40px);letter-spacing:.1em;
+    text-shadow:0 0 30px rgba(0,0,0,.8)}
+  .chapter .line b{color:var(--warm);font-weight:600}
+  .endStats{margin:10px 0 30px;color:var(--muted);font-size:13px;line-height:1.9;letter-spacing:.06em}
+  .endStats b{color:var(--ink)}
+  .endBtn{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:var(--ink);
+    border-radius:999px;padding:12px 32px;font-size:13px;letter-spacing:.16em;cursor:pointer}
+  .endBtn:hover{background:rgba(255,255,255,.12)}
+  @media (max-width:640px){
+    header{padding:14px 16px}
+    .center{top:64px}
+    .hint{bottom:76px;font-size:11px}
+    .handBtn{right:14px;bottom:18px;padding:9px 12px;font-size:11px}
+    .tiny{bottom:12px}
+  }
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="ui">
+  <header>
+    <div class="brand">DUET<span>你 × AI</span></div>
+    <button class="icon" id="soundBtn" title="音效">🔊</button>
+  </header>
+
+  <div class="center">
+    <div class="act" id="actLabel">第一幕 · 跟随</div>
+    <div class="pill" id="leadPill">你主奏</div>
+  </div>
+
+  <div class="hint" id="hint">移动鼠标，让 AI 听见你</div>
+  <div class="chapter" id="chapter">
+    <div class="kicker" id="chapterKicker"></div>
+    <div class="line" id="chapterLine"></div>
+  </div>
+  <div class="meter" id="meter"><span>你</span><div class="bar"><i id="meterKnob"></i></div><span>AI</span></div>
+  <button class="handBtn" id="handBtn">按住 · 交给 AI</button>
+
+  <div class="overlay" id="startScreen">
+    <h1>DUET</h1>
+    <div class="sub"><b>80 秒</b>　你和 AI 各拿一半音乐控制权<br/>移动鼠标，让它听见你；按住空格，把主奏交给它</div>
+    <button class="startBtn" id="startBtn">开 始 合 奏</button>
+    <div class="tiny">A LIVING DUET · PROCEDURAL AUDIO</div>
+  </div>
+
+  <div class="overlay hidden" id="endScreen">
+    <h1 style="font-size:clamp(40px,7vw,80px);letter-spacing:.2em">THANK YOU</h1>
+    <div class="endStats" id="endStats"></div>
+    <button class="endBtn" id="againBtn">再 合 奏 一 次</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('stage'), ctx = canvas.getContext('2d');
+const startScreen = $('startScreen'), endScreen = $('endScreen'), endStats = $('endStats');
+const actLabel = $('actLabel'), hintEl = $('hint'), leadPill = $('leadPill'), handBtn = $('handBtn');
+const chapter = $('chapter'), chapterKicker = $('chapterKicker'), chapterLine = $('chapterLine'), meter = $('meter');
+const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W = innerWidth, H = innerHeight, DPR = 1;
+let stars = [];
+let raf = null, lastFrame = 0;
+
+// ---------- 视觉状态 ----------
+let notes = [], sparks = [], ripples = [];
+let strings = new Array(10).fill(0);
+let pointer = { x: innerWidth / 2, y: innerHeight / 2, active: false };
+let handed = false;
+
+// ---------- 音乐 / 交互状态 ----------
+let actx = null, master, mixBus, comp, muteGain, reverb, delayNode, analyser, freqData, noiseBuf;
+let schedulerId = null, step = 0, nextStep = 0;
+let started = false, ended = false, muted = false;
+let startPerf = 0, lastNoteAt = 0, lastMoveX = 0, lastMoveY = 0, lastAIAt = 0;
+let playerCount = 0, aiCount = 0;
+let currentAct = 0;
+let lastString = -1, playerMemory = [], aiLeadStep = 0, chapterTimer = null;
+let bgNormal = null, bgHanded = null;
+
+const BPM = 72, STEP = 60 / BPM / 2;      // 八分音符
+const SECTIONS = [
+  { id: 'intro',    name: '序 · 听见',        kicker: '序',       line: '先听。',                         hint: '先听，让声音落下来',        dur: 8  },
+  { id: 'follow',   name: '第一幕 · 跟随',    kicker: '第一幕',   line: '你先说，我来和。',               hint: '移动鼠标，你先说',          dur: 20 },
+  { id: 'weave',    name: '第二幕 · 交织',    kicker: '第二幕',   line: '让两个声音互相让路。',           hint: 'AI 开始回应你',             dur: 20 },
+  { id: 'handover', name: '第三幕 · 交接',    kicker: '第三幕',   line: '现在，<b>让它领一小段。</b>',     hint: '按住空格 / 按钮，把主奏交给它', dur: 20 },
+  { id: 'outro',    name: '尾声 · 回到一起',  kicker: '尾声',     line: '最后，一起回到这里。',           hint: '一起收束',                  dur: 12 }
+];
+const TOTAL = SECTIONS.reduce((a, s) => a + s.dur, 0);
+const PLAY_SCALE = [69, 72, 74, 76, 79, 81, 84, 86, 88, 91]; // A minor pentatonic
+const AI_SCALE   = [64, 67, 69, 72, 74, 76, 79, 81, 84, 86];
+const CHORDS = [
+  [57, 60, 64, 69, 72], // Am
+  [53, 57, 60, 64, 69], // Fmaj7
+  [48, 52, 55, 59, 64], // Cmaj7
+  [55, 59, 62, 64, 67]  // G6
+];
+const midi = m => 440 * Math.pow(2, (m - 69) / 12);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function makeGlow(color){
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, `rgba(${color},0.95)`);
+  grad.addColorStop(0.35, `rgba(${color},0.45)`);
+  grad.addColorStop(1, `rgba(${color},0)`);
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  return c;
+}
+const glowWarm = makeGlow('255,209,102');
+const glowCool = makeGlow('102,217,255');
+
+// ---------- 初始化 ----------
+function makeBg(handed){
+  const g = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.75);
+  g.addColorStop(0, handed ? '#0d1a2e' : '#141a36');
+  g.addColorStop(0.55, '#0a0e1e');
+  g.addColorStop(1, '#05070f');
+  return g;
+}
+
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  stars = Array.from({ length: reducedMotion ? 60 : Math.min(130, Math.round(W * H / 10000)) }, () => ({
+    x: Math.random() * W, y: Math.random() * H, r: rand(0.4, 1.4), p: Math.random() * 6.28, s: rand(0.1, 0.35)
+  }));
+  bgNormal = makeBg(false);
+  bgHanded = makeBg(true);
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- 音频引擎 ----------
+function makeImpulse(seconds = 2.8, decay = 2.4){
+  const rate = actx.sampleRate, len = Math.floor(rate * seconds);
+  const buf = actx.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++){
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+  }
+  return buf;
+}
+
+function initAudio(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  actx = new AC();
+  mixBus = actx.createGain();
+  master = actx.createGain(); master.gain.value = 0;
+  comp = actx.createDynamicsCompressor();
+  comp.threshold.value = -20; comp.knee.value = 24; comp.ratio.value = 4;
+  comp.attack.value = 0.005; comp.release.value = 0.3;
+  muteGain = actx.createGain(); muteGain.gain.value = muted ? 0 : 1;
+  analyser = actx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = 0.82;
+  freqData = new Uint8Array(analyser.frequencyBinCount);
+
+  mixBus.connect(master);
+  master.connect(comp);
+  comp.connect(muteGain); muteGain.connect(actx.destination);
+  comp.connect(analyser);
+
+  reverb = actx.createConvolver(); reverb.buffer = makeImpulse(2.8, 2.4);
+  const rw = actx.createGain(); rw.gain.value = 0.38;
+  mixBus.connect(reverb); reverb.connect(rw); rw.connect(master);
+
+  delayNode = actx.createDelay(1); delayNode.delayTime.value = 0.33;
+  const fb = actx.createGain(); fb.gain.value = 0.26;
+  const dw = actx.createGain(); dw.gain.value = 0.2;
+  mixBus.connect(delayNode); delayNode.connect(fb); fb.connect(delayNode); delayNode.connect(dw); dw.connect(master);
+
+  noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+}
+
+function playTone(midiNote, opts = {}){
+  if (!actx) return;
+  const { type = 'triangle', gain = 0.08, when = actx.currentTime, decay = 0.55, pan = 0, attack = 0.008 } = opts;
+  const osc = actx.createOscillator(); osc.type = type; osc.frequency.value = midi(midiNote);
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), when + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + attack + decay);
+  let out = g;
+  if (actx.createStereoPanner){
+    const p = actx.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8);
+    g.connect(p); out = p;
+  }
+  out.connect(mixBus);
+  osc.connect(g);
+  osc.start(when); osc.stop(when + attack + decay + 0.1);
+}
+
+function playPad(chord, when, dur){
+  if (!actx) return;
+  chord.forEach((n, idx) => {
+    for (let d = 0; d < 2; d++){
+      const osc = actx.createOscillator();
+      osc.type = d === 0 ? 'sine' : 'triangle';
+      osc.frequency.value = midi(n) * (d === 0 ? 1 : 1.003);
+      const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 0.6;
+      const g = actx.createGain();
+      const peak = 0.016;
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(peak, when + 1.2);
+      g.gain.setValueAtTime(peak, when + Math.max(1.3, dur - 0.4));
+      g.gain.linearRampToValueAtTime(0.0001, when + dur + 1.2);
+      let out = g;
+      if (actx.createStereoPanner){
+        const p = actx.createStereoPanner(); p.pan.value = (idx / Math.max(1, chord.length - 1) - 0.5) * 0.9;
+        g.connect(p); out = p;
+      }
+      out.connect(mixBus);
+      osc.connect(f); f.connect(g);
+      osc.start(when); osc.stop(when + dur + 1.4);
+    }
+  });
+}
+
+function playKick(when, gain = 0.16){
+  if (!actx) return;
+  const osc = actx.createOscillator(); osc.type = 'sine';
+  osc.frequency.setValueAtTime(92, when);
+  osc.frequency.exponentialRampToValueAtTime(42, when + 0.14);
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(gain, when + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 0.4);
+  osc.connect(g); g.connect(mixBus);
+  osc.start(when); osc.stop(when + 0.42);
+}
+
+function playShaker(when, gain = 0.02){
+  if (!actx || !noiseBuf) return;
+  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(gain, when);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 0.07);
+  src.connect(hp); hp.connect(g); g.connect(mixBus);
+  src.start(when); src.stop(when + 0.09);
+}
+
+function currentElapsed(){
+  return started ? (performance.now() - startPerf) / 1000 : 0;
+}
+
+function aiIndexFromMemory(){
+  if (playerMemory.length && Math.random() < 0.72){
+    const base = playerMemory[Math.floor(Math.random() * playerMemory.length)];
+    const shift = Math.random() < 0.35 ? (Math.random() < 0.5 ? 2 : -2) : 0;
+    return clamp(base + shift, 0, AI_SCALE.length - 1);
+  }
+  return Math.floor(Math.random() * AI_SCALE.length);
+}
+
+function scheduleAI(idx, when, gain = 0.05, decay = 0.7){
+  if (!actx) return;
+  playTone(AI_SCALE[idx], { type: 'sine', gain, when, decay, pan: rand(-0.55, 0.55) });
+  const wait = Math.max(0, (when - actx.currentTime) * 1000);
+  setTimeout(() => { if (started && !ended) spawnAINote(idx); }, wait);
+  aiCount++;
+}
+
+function scheduleStep(s, when){
+  const chord = CHORDS[Math.floor(s / 8) % CHORDS.length];
+  if (s % 8 === 0) playPad(chord, when, 8 * STEP);
+  if (s % 4 === 0) playKick(when, 0.14);
+  if (s % 4 === 2) playShaker(when, 0.016);
+
+  const sec = SECTIONS[currentAct] || SECTIONS[0];
+  const p = handed ? 0.82
+    : sec.id === 'intro' ? 0.10
+    : sec.id === 'follow' ? 0.16
+    : sec.id === 'weave' ? 0.34
+    : sec.id === 'handover' ? 0.50
+    : 0.22;
+
+  if (handed && s % 2 === 0){
+    // AI 领奏：优先复用玩家最近拨过的音
+    const idx = playerMemory.length
+      ? playerMemory[aiLeadStep % playerMemory.length]
+      : [0, 2, 4, 3, 5, 4, 2, 1][aiLeadStep % 8];
+    aiLeadStep++;
+    scheduleAI(clamp(idx, 0, AI_SCALE.length - 1), when, 0.062, 0.85);
+    return;
+  }
+  if (Math.random() < p) scheduleAI(aiIndexFromMemory(), when, 0.05, 0.7);
+}
+
+function startMusic(){
+  step = 0; nextStep = actx.currentTime + 0.12;
+  if (schedulerId) clearInterval(schedulerId);
+  schedulerId = setInterval(() => {
+    if (!started || ended || !actx) return;
+    while (nextStep < actx.currentTime + 0.18){
+      scheduleStep(step, nextStep);
+      nextStep += STEP;
+      step++;
+    }
+  }, 25);
+}
+
+// ---------- 视觉 ----------
+function spawnPlayerNote(x, y, idx){
+  strings[idx] = 1;
+  if (ripples.length > 18) ripples.shift();
+  ripples.push({ x, y, r: 8, max: 70, life: 1, maxLife: 1, color: '255,209,102' });
+  if (notes.length > 60) notes.shift();
+  notes.push({ x, y, vx: rand(-14, 14), vy: rand(-34, -18), life: 2.4, max: 2.4, size: rand(3.5, 6), color: '255,209,102' });
+  if (!reducedMotion){
+    const n = 3;
+    if (sparks.length > 110) sparks.splice(0, sparks.length - 100);
+    for (let i = 0; i < n; i++){
+      sparks.push({ x, y, vx: rand(-60, 60), vy: rand(-70, 20), life: rand(0.5, 1), max: 1, color: '255,209,102' });
+    }
+  }
+}
+
+function spawnAINote(idx){
+  const x = (idx + 0.5) / 10 * W, y = H * rand(0.34, 0.64);
+  strings[idx] = 0.75;
+  if (ripples.length > 18) ripples.shift();
+  ripples.push({ x, y, r: 6, max: 55, life: 1, maxLife: 1, color: '102,217,255' });
+  if (notes.length > 60) notes.shift();
+  notes.push({ x, y, vx: rand(-10, 10), vy: rand(-26, -12), life: 2.2, max: 2.2, size: rand(3, 5.5), color: '102,217,255' });
+}
+
+function triggerPlayerNote(idx, x, y){
+  if (!started || ended || !actx) return;
+  playerCount++;
+  playerMemory.push(idx);
+  if (playerMemory.length > 12) playerMemory.shift();
+
+  const pan = clamp((x / W - 0.5) * 1.1, -0.55, 0.55);
+  playTone(PLAY_SCALE[idx], { type: 'triangle', gain: 0.1, when: actx.currentTime + 0.005, decay: 0.62, pan });
+  spawnPlayerNote(x, y, idx);
+
+  // AI 的即时回应：优先复用你刚才弹出的音
+  if (!handed && Math.random() < 0.55 && actx.currentTime - lastAIAt > 0.16){
+    lastAIAt = actx.currentTime;
+    const base = playerMemory.length ? playerMemory[Math.floor(Math.random() * playerMemory.length)] : idx;
+    const r = clamp(base + (Math.random() < 0.35 ? (Math.random() < 0.5 ? 2 : -2) : 0), 0, AI_SCALE.length - 1);
+    const when = actx.currentTime + 0.24;
+    playTone(AI_SCALE[r], { type: 'sine', gain: 0.048, when, decay: 0.72, pan: rand(-0.5, 0.5) });
+    setTimeout(() => { if (started && !ended) spawnAINote(r); }, 240);
+    aiCount++;
+  }
+}
+
+function updateVisuals(dt){
+  for (const n of notes){ n.x += n.vx * dt; n.y += n.vy * dt; n.vy -= 4 * dt; n.life -= dt; }
+  notes = notes.filter(n => n.life > 0);
+  for (const s of sparks){ s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 90 * dt; s.life -= dt; }
+  sparks = sparks.filter(s => s.life > 0);
+  for (const r of ripples){ r.r += (r.max - r.r) * dt * 2.4; r.life -= dt; }
+  ripples = ripples.filter(r => r.life > 0);
+  for (let i = 0; i < strings.length; i++) strings[i] = Math.max(0, strings[i] - dt * 2.2);
+}
+
+function draw(t){
+  const now = t / 1000;
+  ctx.clearRect(0, 0, W, H);
+
+  // 背景（resize 时缓存，避免每帧重建渐变）
+  ctx.fillStyle = handed ? (bgHanded || '#0a0e1e') : (bgNormal || '#0a0e1e');
+  ctx.fillRect(0, 0, W, H);
+
+  // 星点
+  for (const s of stars){
+    const a = 0.18 + 0.22 * Math.sin(now * s.s + s.p);
+    ctx.fillStyle = `rgba(255,255,255,${Math.max(0, a)})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
+  }
+
+  // 频谱
+  let energy = { low: 0.18, mid: 0.12, high: 0.08 };
+  if (analyser && freqData){
+    analyser.getByteFrequencyData(freqData);
+    const n = freqData.length;
+    let lo = 0, mi = 0, hi = 0;
+    for (let i = 0; i < n; i++){
+      const v = freqData[i] / 255;
+      if (i < 8) lo += v; else if (i < 40) mi += v; else hi += v;
+    }
+    energy.low = 0.18 + lo / 8 * 0.9;
+    energy.mid = 0.12 + mi / 32 * 0.8;
+    energy.high = 0.08 + hi / Math.max(1, n - 40) * 0.7;
+  }
+
+  // 10 根弦
+  for (let i = 0; i < 10; i++){
+    const x = (i + 0.5) / 10 * W;
+    ctx.strokeStyle = `rgba(255,255,255,${0.035 + strings[i] * 0.32})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, H * 0.12); ctx.lineTo(x, H * 0.9); ctx.stroke();
+    if (strings[i] > 0.02){
+      ctx.fillStyle = `rgba(${i % 2 ? '102,217,255' : '255,209,102'},${strings[i] * 0.35})`;
+      ctx.fillRect(x - 1, H * 0.12, 2, H * 0.78);
+    }
+  }
+
+  // 声纹
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const layers = [
+    { amp: 16 + energy.low * 90, freq: 2.1, phase: now * 0.7, color: '255,170,90', alpha: 0.22 },
+    { amp: 10 + energy.mid * 70, freq: 3.3, phase: -now * 0.9, color: '255,120,160', alpha: 0.18 },
+    { amp: 8 + energy.high * 55, freq: 5.0, phase: now * 1.4, color: '102,200,255', alpha: 0.2 }
+  ];
+  layers.forEach((L, li) => {
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 10){
+      const u = x / W;
+      const y = H * 0.5 + Math.sin(u * Math.PI * L.freq + L.phase) * L.amp
+        + Math.sin(u * Math.PI * (L.freq + 2.7) - L.phase * 1.7) * L.amp * 0.35;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = `rgba(${L.color},${(L.alpha + (handed && li === 2 ? 0.18 : 0)) * 0.28})`;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(${L.color},${L.alpha + (handed && li === 2 ? 0.18 : 0)})`;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  // 隐喻图像
+  drawMetaphor(now);
+
+  // 涟漪
+  for (const r of ripples){
+    const a = Math.max(0, r.life / r.maxLife);
+    ctx.strokeStyle = `rgba(${r.color},${a * 0.55})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 6.283); ctx.stroke();
+  }
+
+  // 音符（用预渲染的 glow 贴图，避免每个粒子 shadowBlur）
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const n of notes){
+    const a = Math.max(0, n.life / n.max);
+    const sprite = n.color === '102,217,255' ? glowCool : glowWarm;
+    const s = n.size * 5;
+    ctx.globalAlpha = a * 0.95;
+    ctx.drawImage(sprite, n.x - s / 2, n.y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+  for (const s of sparks){
+    const a = Math.max(0, s.life / s.max);
+    ctx.fillStyle = `rgba(${s.color},${a * 0.7})`;
+    ctx.fillRect(s.x, s.y, 1.8, 1.8);
+  }
+  ctx.restore();
+
+  // 指针
+  if (started && !ended && pointer.active){
+    const r = 16 + Math.sin(now * 4) * 2;
+    ctx.strokeStyle = handed ? 'rgba(102,217,255,.7)' : 'rgba(255,209,102,.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(pointer.x, pointer.y, r, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 2.2, 0, 6.283); ctx.fill();
+  }
+
+  // 交接时的冷色覆盖
+  if (handed){
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, 'rgba(80,170,255,.05)'); g.addColorStop(1, 'rgba(120,90,255,.07)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ---------- 隐喻图像 ----------
+function drawMetaphor(now){
+  if (!started) return;
+  const sec = SECTIONS[currentAct] || SECTIONS[0];
+  ctx.save();
+  ctx.globalAlpha = reducedMotion ? 0.22 : 0.34;
+
+  if (sec.id === 'intro'){
+    const grow = clamp(currentElapsed() / 5, 0.1, 1);
+    const cx = W / 2, base = H * 0.76;
+    ctx.strokeStyle = 'rgba(255,209,102,.7)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, base);
+    ctx.bezierCurveTo(cx + 18 * grow, base - 30 * grow, cx - 6 * grow, base - 50 * grow, cx, base - 72 * grow);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,209,102,.25)';
+    for (const dir of [-1, 1]){
+      ctx.beginPath(); ctx.moveTo(cx, base - 46 * grow);
+      ctx.quadraticCurveTo(cx + dir * 28 * grow, base - 62 * grow, cx + dir * 34 * grow, base - 34 * grow);
+      ctx.quadraticCurveTo(cx + dir * 12 * grow, base - 32 * grow, cx, base - 46 * grow);
+      ctx.fill();
+    }
+  } else if (sec.id === 'follow'){
+    const y = H * 0.69, x = W * 0.12 + ((now * 0.22) % 1) * W * 0.76;
+    ctx.strokeStyle = 'rgba(255,209,102,.25)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(W * 0.1, y); ctx.lineTo(W * 0.9, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,209,102,.6)';
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, 6.283); ctx.fill();
+  } else if (sec.id === 'weave'){
+    const cx = W / 2, cy = H * 0.8;
+    for (let i = 0; i < 34; i++){
+      const t = i / 34, y = cy - t * H * 0.32;
+      const ph = t * Math.PI * 4 + now * 0.5;
+      ctx.fillStyle = 'rgba(255,209,102,.32)';
+      ctx.fillRect(cx + Math.cos(ph) * W * 0.08, y, 2.4, 2.4);
+      ctx.fillStyle = 'rgba(102,217,255,.34)';
+      ctx.fillRect(cx + Math.cos(ph + Math.PI) * W * 0.08, y, 2.4, 2.4);
+    }
+  } else if (sec.id === 'handover'){
+    const x1 = W * 0.24, x2 = W * 0.76, y = H * 0.56, cy = H * 0.4;
+    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1, y); ctx.quadraticCurveTo(W / 2, cy, x2, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,209,102,.55)'; ctx.beginPath(); ctx.arc(x1, y, 9, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(102,217,255,.55)'; ctx.beginPath(); ctx.arc(x2, y, 9, 0, 6.283); ctx.fill();
+    const p = (now * 0.38) % 1;
+    const bx = (1 - p) * (1 - p) * x1 + 2 * (1 - p) * p * (W / 2) + p * p * x2;
+    const by = (1 - p) * (1 - p) * y + 2 * (1 - p) * p * cy + p * p * y;
+    ctx.fillStyle = handed ? 'rgba(102,217,255,.95)' : 'rgba(255,209,102,.85)';
+    ctx.beginPath(); ctx.arc(bx, by, 6, 0, 6.283); ctx.fill();
+    ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,.42)';
+    ctx.fillText('你', x1, y + 28); ctx.fillText('AI', x2, y + 28);
+  } else if (sec.id === 'outro'){
+    const y = H * 0.64;
+    const g = ctx.createLinearGradient(W * 0.15, 0, W * 0.85, 0);
+    g.addColorStop(0, 'rgba(255,209,102,0)'); g.addColorStop(0.5, 'rgba(255,240,200,.5)'); g.addColorStop(1, 'rgba(102,217,255,0)');
+    ctx.strokeStyle = g; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(W * 0.15, y); ctx.lineTo(W * 0.85, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,240,200,.8)';
+    ctx.beginPath(); ctx.arc(W / 2, y - 26 + Math.sin(now * 2) * 3, 4, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------- 开始 / 结束 ----------
+function showChapter(sec){
+  chapterKicker.textContent = sec.kicker;
+  chapterLine.innerHTML = sec.line;
+  chapter.classList.add('show');
+  clearTimeout(chapterTimer);
+  chapterTimer = setTimeout(() => chapter.classList.remove('show'), 2800);
+}
+
+function setAct(n){
+  const sec = SECTIONS[n] || SECTIONS[0];
+  currentAct = n;
+  actLabel.textContent = sec.name;
+  actLabel.classList.remove('show'); void actLabel.offsetWidth; actLabel.classList.add('show');
+  hintEl.textContent = sec.hint;
+  hintEl.classList.add('show');
+  if (started && !ended) showChapter(sec);
+}
+
+function playHandoffCue(toAI){
+  if (!actx) return;
+  const t = actx.currentTime + 0.01;
+  const seq = toAI ? [69, 72, 76, 79] : [79, 76, 72, 69];
+  seq.forEach((n, i) => playTone(n, {
+    type: 'sine', gain: 0.045, when: t + i * 0.06, decay: 0.5, pan: toAI ? 0.35 : -0.35
+  }));
+}
+
+function setHanded(v){
+  if (!started || ended) return;
+  v = !!v;
+  if (handed === v) return;
+  handed = v;
+  if (v) aiLeadStep = 0;
+  leadPill.textContent = v ? 'AI 领奏' : '你主奏';
+  leadPill.classList.toggle('ai', v);
+  meter.classList.toggle('ai', v);
+  handBtn.classList.toggle('active', v);
+  handBtn.textContent = v ? '松开 · 拿回主奏' : '按住 · 交给 AI';
+  hintEl.textContent = v ? 'AI 领奏中 · 松开拿回主奏' : (SECTIONS[currentAct] || SECTIONS[0]).hint;
+  hintEl.classList.add('show');
+  playHandoffCue(v);
+}
+
+async function start(){
+  if (started) return;
+  if (!actx) initAudio();
+  try { await actx.resume(); } catch(e){}
+  started = true; ended = false; handed = false;
+  playerCount = 0; aiCount = 0; currentAct = 0;
+  playerMemory = []; aiLeadStep = 0; lastString = -1; lastNoteAt = 0;
+  notes = []; sparks = []; ripples = []; strings.fill(0);
+  startPerf = performance.now();
+  startScreen.classList.add('hidden'); endScreen.classList.add('hidden');
+  chapter.classList.remove('show');
+  document.body.classList.add('playing');
+  leadPill.textContent = '你主奏'; leadPill.classList.remove('ai');
+  meter.classList.remove('ai');
+  handBtn.textContent = '按住 · 交给 AI'; handBtn.classList.remove('active');
+  setAct(0);
+
+  const t = actx.currentTime;
+  master.gain.cancelScheduledValues(t);
+  master.gain.setValueAtTime(0.0001, t);
+  master.gain.linearRampToValueAtTime(0.8, t + 1.2);
+  startMusic();
+}
+
+function endPiece(){
+  if (ended) return;
+  ended = true;
+  started = true;
+  handed = false;
+  leadPill.textContent = '你主奏'; leadPill.classList.remove('ai');
+  handBtn.classList.remove('active');
+  if (schedulerId){ clearInterval(schedulerId); schedulerId = null; }
+  hintEl.classList.remove('show');
+  chapter.classList.remove('show');
+  document.body.classList.remove('playing');
+  if (actx){
+    const t = actx.currentTime;
+    playPad(CHORDS[0], t, 3.4);
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), t);
+    master.gain.linearRampToValueAtTime(0.0001, t + 3.2);
+  }
+  setTimeout(() => {
+    endStats.innerHTML = `你触发了 <b>${playerCount}</b> 个音符　·　AI 回应了 <b>${aiCount}</b> 次<br/>AI 记住了你最近的 <b>${playerMemory.length}</b> 个音<br/>一段只属于这次的声音`;
+    endScreen.classList.remove('hidden');
+  }, 900);
+}
+
+async function again(){
+  endScreen.classList.add('hidden');
+  try { if (actx) await actx.close(); } catch(e){}
+  actx = null; started = false; ended = false;
+  initAudio();
+  await start();
+}
+
+// ---------- 输入 ----------
+function onPointerMove(x, y){
+  pointer.x = x; pointer.y = y; pointer.active = true;
+  if (!started || ended) return;
+  const idx = clamp(Math.floor(x / W * 10), 0, 9);
+  const now = performance.now();
+  const moved = Math.hypot(x - lastMoveX, y - lastMoveY);
+  // 只有切弦，或同弦慢速拖动超过 0.42s，才发新音——避免快速移动时刷音、卡手
+  if (now - lastNoteAt > 100 && (idx !== lastString || (moved > 24 && now - lastNoteAt > 420))){
+    lastNoteAt = now; lastMoveX = x; lastMoveY = y; lastString = idx;
+    triggerPlayerNote(idx, x, y);
+  }
+}
+canvas.addEventListener('pointermove', e => onPointerMove(e.clientX, e.clientY));
+canvas.addEventListener('pointerleave', () => { pointer.active = false; lastString = -1; });
+canvas.addEventListener('pointerdown', e => {
+  pointer.active = true;
+  if (started && !ended){
+    const idx = clamp(Math.floor(e.clientX / W * 10), 0, 9);
+    lastMoveX = e.clientX; lastMoveY = e.clientY; lastNoteAt = performance.now(); lastString = idx;
+    triggerPlayerNote(idx, e.clientX, e.clientY);
+  }
+});
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space'){
+    e.preventDefault();
+    if (started && !ended) setHanded(true);
+  }
+});
+addEventListener('keyup', e => {
+  if (e.code === 'Space') setHanded(false);
+});
+
+handBtn.addEventListener('pointerdown', e => { e.preventDefault(); setHanded(true); });
+handBtn.addEventListener('pointerup', () => setHanded(false));
+handBtn.addEventListener('pointercancel', () => setHanded(false));
+handBtn.addEventListener('pointerleave', () => setHanded(false));
+
+$('startBtn').onclick = start;
+$('againBtn').onclick = again;
+$('soundBtn').onclick = () => {
+  muted = !muted;
+  $('soundBtn').textContent = muted ? '🔇' : '🔊';
+  if (muteGain) muteGain.gain.value = muted ? 0 : 1;
+};
+
+// ---------- 循环 ----------
+function frame(t){
+  const now = t / 1000;
+  const dt = lastFrame ? Math.min(0.05, now - lastFrame) : 0.016;
+  lastFrame = now;
+  if (started && !ended){
+    const el = currentElapsed();
+    let acc = 0, act = 0;
+    for (let i = 0; i < SECTIONS.length; i++){
+      acc += SECTIONS[i].dur;
+      if (el < acc){ act = i; break; }
+      act = i;
+    }
+    if (act !== currentAct) setAct(act);
+    if (el >= TOTAL) endPiece();
+  }
+  updateVisuals(dt);
+  draw(t);
+  raf = requestAnimationFrame(frame);
+}
+
+draw(0);
+raf = requestAnimationFrame(frame);
+</script>
+</body>
+</html>
