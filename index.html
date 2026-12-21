@@ -183,6 +183,21 @@
     border-radius:999px;padding:13px 42px;font-size:13px;letter-spacing:.26em;cursor:pointer;backdrop-filter:blur(10px);
     box-shadow:0 0 28px rgba(102,217,255,.12), inset 0 1px 0 rgba(255,255,255,.12);transition:all .2s}
   .startBtn:hover{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.45);transform:translateY(-1px)}
+  @media (max-height:720px){
+    .startMeta{display:none}
+    #startScreen h1{font-size:clamp(34px,6.2vh,64px)}
+    .startTop{margin-bottom:0}
+    #startScreen .sub{margin:6px 0 10px;line-height:1.6;font-size:12px}
+    .glassCard{min-height:0;padding:14px 22px}
+    .cdWrap{width:112px;height:112px;flex-basis:112px}
+    .cd{width:98px;height:98px}
+    .glassName{font-size:clamp(26px,4.2vh,42px)}
+    .glassLine{font-size:12px;margin-top:3px}
+    .carousel{margin-bottom:10px}
+    .startBtn{padding:10px 32px}
+    .tiny{display:none}
+    .small{font-size:10px}
+  }
   @media (max-width:640px){
     .startMeta{gap:10px;font-size:8.5px}
     .glassCard{width:80vw;min-height:0;padding:20px 18px;flex-direction:column;gap:14px;text-align:center}
