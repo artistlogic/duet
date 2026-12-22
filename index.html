@@ -40,6 +40,12 @@
     background:linear-gradient(100deg,#ffe7a6,#ff8fb1 48%,#66d9ff);-webkit-background-clip:text;background-clip:text;color:transparent;
     filter:drop-shadow(0 0 30px rgba(102,217,255,.18))}
   .bootSub{font-size:10px;letter-spacing:.3em;color:var(--muted)}
+  html.lite .glassCard{backdrop-filter:none;background:linear-gradient(145deg, rgba(20,26,48,.78), rgba(8,12,24,.62))}
+  html.lite .overlay{backdrop-filter:none}
+  html.lite #startScreen::before, html.lite #startScreen::after{display:none}
+  html.lite .carPeek{filter:blur(2px);opacity:.18}
+  html.lite .glassCard::after{display:none}
+  html.lite .bigCombo{text-shadow:0 0 14px var(--warm)}
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:radial-gradient(1000px 600px at 50% 42%,rgba(12,18,38,.35),rgba(4,6,14,.86));backdrop-filter:blur(1px);
     text-align:center;padding:24px;pointer-events:auto}
@@ -317,6 +323,13 @@ const prevTheme = $('prevTheme'), nextTheme = $('nextTheme');
 const prevPeek = $('prevPeek'), nextPeek = $('nextPeek');
 const startDuration = $('startDuration');
 const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 触屏 / 低配设备自动进入轻量渲染：不牺牲玩法，只减少视觉开销
+const LITE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+  || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
+  || (navigator.deviceMemory && navigator.deviceMemory <= 4)
+  || /[?&]lite=1(?:&|$)/.test(location.search);
+if (LITE) document.documentElement.classList.add('lite');
+const CAPS = LITE ? { notes: 30, sparks: 45, ripples: 8 } : { notes: 48, sparks: 80, ripples: 12 };
 let W = innerWidth, H = innerHeight, DPR = 1;
 let stars = [];
 let raf = null, lastFrame = 0;
@@ -768,15 +781,16 @@ function checkedBackground(handed){
 
 function resize(){
   W = innerWidth; H = innerHeight;
-  DPR = Math.min(1.5, window.devicePixelRatio || 1);
+  DPR = Math.min(LITE ? 1 : 1.35, window.devicePixelRatio || 1);
   // 高分屏 + 大窗口下限制 canvas 总像素，避免偶发 GPU 黑屏 / 掉帧
-  DPR = Math.min(DPR, Math.sqrt(3800000 / Math.max(1, W * H)));
-  DPR = Math.max(0.7, DPR);
+  const maxPixels = LITE ? 1600000 : 2500000;
+  DPR = Math.min(DPR, Math.sqrt(maxPixels / Math.max(1, W * H)));
+  DPR = Math.max(0.55, DPR);
   HIT_Y = H * 0.78;
   canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  stars = Array.from({ length: reducedMotion ? 60 : Math.min(130, Math.round(W * H / 10000)) }, () => ({
+  stars = Array.from({ length: reducedMotion ? 40 : (LITE ? 55 : Math.min(100, Math.round(W * H / 12000))) }, () => ({
     x: Math.random() * W, y: Math.random() * H, r: rand(0.4, 1.4), p: Math.random() * 6.28, s: rand(0.1, 0.35)
   }));
   bgNormal = makeBg(false);
@@ -1191,9 +1205,17 @@ function updateStats(){
         bigComboShown = combo;
         bigCombo.textContent = combo;
         bigCombo.classList.add('show');
-        bigCombo.classList.remove('pop');
-        void bigCombo.offsetWidth;
-        bigCombo.classList.add('pop');
+        // 不再强制读 offsetWidth 触发布局；密集打击时这会造成主线程卡顿
+        if (bigCombo.animate){
+          bigCombo.animate([
+            { transform: 'translate(-50%,0) scale(1.16)' },
+            { transform: 'translate(-50%,0) scale(.92)' }
+          ], { duration: 180, easing: 'ease-out' });
+        } else {
+          bigCombo.classList.remove('pop');
+          void bigCombo.offsetWidth;
+          bigCombo.classList.add('pop');
+        }
       }
     } else {
       if (bigComboShown !== -1){
@@ -1427,13 +1449,13 @@ function updateGuide(){
 
 function spawnPlayerNote(x, y, idx){
   strings[idx] = 1;
-  if (ripples.length > 18) ripples.shift();
+  if (ripples.length > CAPS.ripples) ripples.shift();
   ripples.push({ x, y, r: 8, max: 70, life: 1, maxLife: 1, color: theme.palette.warm });
-  if (notes.length > 60) notes.shift();
+  if (notes.length > CAPS.notes) notes.shift();
   notes.push({ x, y, vx: rand(-14, 14), vy: rand(-34, -18), life: 2.4, max: 2.4, size: rand(3.5, 6), color: theme.palette.warm, side: 'player' });
   if (!reducedMotion){
-    const n = 3;
-    if (sparks.length > 110) sparks.splice(0, sparks.length - 100);
+    const n = LITE ? 2 : 3;
+    if (sparks.length > CAPS.sparks) sparks.splice(0, sparks.length - CAPS.sparks + 10);
     for (let i = 0; i < n; i++){
       sparks.push({ x, y, vx: rand(-60, 60), vy: rand(-70, 20), life: rand(0.5, 1), max: 1, color: theme.palette.warm });
     }
@@ -1443,9 +1465,9 @@ function spawnPlayerNote(x, y, idx){
 function spawnAINote(idx){
   const x = (idx + 0.5) / 10 * W, y = H * rand(0.34, 0.64);
   strings[idx] = 0.75;
-  if (ripples.length > 18) ripples.shift();
+  if (ripples.length > CAPS.ripples) ripples.shift();
   ripples.push({ x, y, r: 6, max: 55, life: 1, maxLife: 1, color: theme.palette.cool });
-  if (notes.length > 60) notes.shift();
+  if (notes.length > CAPS.notes) notes.shift();
   notes.push({ x, y, vx: rand(-10, 10), vy: rand(-26, -12), life: 2.2, max: 2.2, size: rand(3, 5.5), color: theme.palette.cool, side: 'ai' });
 }
 
@@ -1465,8 +1487,8 @@ function triggerPlayerNote(idx, x, y, remember = true){
   });
   spawnPlayerNote(x, y, idx);
 
-  // AI 的即时回应：优先复用你刚才弹出的音
-  if (remember && !handed && Math.random() < 0.25 && actx.currentTime - lastAIAt > 0.16){
+  // AI 的即时回应：优先复用你刚才弹出的音；轻量模式降低密度
+  if (remember && !handed && Math.random() < (LITE ? 0.10 : 0.25) && actx.currentTime - lastAIAt > (LITE ? 0.28 : 0.16)){
     lastAIAt = actx.currentTime;
     const base = playerMemory.length ? playerMemory[Math.floor(Math.random() * playerMemory.length)] : idx;
     const r = clamp(base + (Math.random() < 0.35 ? (Math.random() < 0.5 ? 2 : -2) : 0), 0, AI_SCALE.length - 1);
@@ -1780,7 +1802,7 @@ function drawScene(now, energy){
 
 function drawSpectrum(energy, now){
   if (!started || !analyser || !freqData) return;
-  const n = 32;
+  const n = LITE ? 20 : 32;
   const base = H * 0.988;
   const maxH = Math.min(140, H * 0.18);
   const cols = theme.palette.wave;
@@ -1815,7 +1837,9 @@ function drawBeams(){
   if (!beams.length) return;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const b of beams){
+  const from = LITE ? Math.max(0, beams.length - 4) : 0;
+  for (let bi = from; bi < beams.length; bi++){
+    const b = beams[bi];
     const a = Math.max(0, b.life / b.max);
     const x = (b.lane + 0.5) / 10 * W;
     const boost = combo >= 8 ? 1.35 : 1;
@@ -2379,6 +2403,9 @@ addEventListener('keyup', e => {
   }
 });
 addEventListener('blur', () => { heldLanes.clear(); pointerLanes.clear(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && started && !ended && !paused) pausePiece();
+});
 
 handBtn.addEventListener('pointerdown', e => { e.preventDefault(); setHanded(true); });
 handBtn.addEventListener('pointerup', () => setHanded(false));
@@ -2402,6 +2429,7 @@ $('soundBtn').onclick = () => {
 
 // ---------- 循环 ----------
 function frame(t){
+  try {
   const now = t / 1000;
   const dt = lastFrame ? Math.min(0.05, now - lastFrame) : 0.016;
   lastFrame = now;
@@ -2422,6 +2450,10 @@ function frame(t){
   if (!lastDraw || now - lastDraw >= 0.015){
     draw(t);
     lastDraw = now;
+  }
+  } catch (err) {
+    // 单个渲染异常不应让整个 requestAnimationFrame 循环停掉（否则会黑屏）
+    if (!frame._warned){ frame._warned = true; console.error('[DUET] frame error', err); }
   }
   raf = requestAnimationFrame(frame);
 }
