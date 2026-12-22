@@ -45,7 +45,8 @@
   html.lite #startScreen::before, html.lite #startScreen::after{display:none}
   html.lite .carPeek{filter:blur(2px);opacity:.18}
   html.lite .glassCard::after{display:none}
-  html.lite .bigCombo{text-shadow:0 0 14px var(--warm)}
+  html.lite .bigCombo{text-shadow:none}
+  html.lite body.fever .bigCombo.show{text-shadow:none}
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:radial-gradient(1000px 600px at 50% 42%,rgba(12,18,38,.35),rgba(4,6,14,.86));backdrop-filter:blur(1px);
     text-align:center;padding:24px;pointer-events:auto}
@@ -86,10 +87,10 @@
   .feverTrack i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--cool),var(--warm));transition:width .18s ease}
   .bigCombo{position:absolute;left:50%;bottom:26%;transform:translate(-50%,0) scale(.92);z-index:2;
     font-size:clamp(38px,7vw,86px);font-weight:800;letter-spacing:.02em;color:var(--ink);
-    text-shadow:0 0 28px var(--warm),0 0 60px rgba(0,0,0,.6);opacity:0;pointer-events:none;
+    text-shadow:0 0 18px var(--warm);opacity:0;pointer-events:none;
     transition:opacity .18s ease}
   body.playing .bigCombo.show{opacity:.92}
-  body.fever .bigCombo.show{text-shadow:0 0 34px var(--warm),0 0 90px rgba(255,209,102,.65)}
+  body.fever .bigCombo.show{text-shadow:0 0 24px var(--warm)}
   .bigCombo.pop{animation:comboPop .18s ease-out}
   @keyframes comboPop{from{transform:translate(-50%,0) scale(1.16)}to{transform:translate(-50%,0) scale(.92)}}
   .themes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:4px 0 18px}
@@ -308,7 +309,7 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const canvas = $('stage'), ctx = canvas.getContext('2d');
+const canvas = $('stage'), ctx = canvas.getContext('2d', { alpha: false });
 const startScreen = $('startScreen'), endScreen = $('endScreen'), endStats = $('endStats');
 const actLabel = $('actLabel'), hintEl = $('hint'), leadPill = $('leadPill'), handBtn = $('handBtn');
 const chapter = $('chapter'), chapterKicker = $('chapterKicker'), chapterLine = $('chapterLine'), meter = $('meter');
@@ -324,12 +325,23 @@ const prevPeek = $('prevPeek'), nextPeek = $('nextPeek');
 const startDuration = $('startDuration');
 const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 触屏 / 低配设备自动进入轻量渲染：不牺牲玩法，只减少视觉开销
-const LITE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+let LITE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
   || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
   || (navigator.deviceMemory && navigator.deviceMemory <= 4)
   || /[?&]lite=1(?:&|$)/.test(location.search);
 if (LITE) document.documentElement.classList.add('lite');
-const CAPS = LITE ? { notes: 30, sparks: 45, ripples: 8 } : { notes: 48, sparks: 80, ripples: 12 };
+let CAPS = LITE ? { notes: 30, sparks: 45, ripples: 8 } : { notes: 48, sparks: 80, ripples: 12 };
+function enableLiteMode(){
+  if (LITE) return;
+  LITE = true;
+  document.documentElement.classList.add('lite');
+  CAPS = { notes: 30, sparks: 45, ripples: 8 };
+  if (notes.length > CAPS.notes) notes.splice(0, notes.length - CAPS.notes);
+  if (sparks.length > CAPS.sparks) sparks.splice(0, sparks.length - CAPS.sparks);
+  if (ripples.length > CAPS.ripples) ripples.splice(0, ripples.length - CAPS.ripples);
+  resize();
+  console.info('[DUET] switched to lite rendering');
+}
 let W = innerWidth, H = innerHeight, DPR = 1;
 let stars = [];
 let raf = null, lastFrame = 0;
@@ -340,6 +352,7 @@ let guide = [], guideTotal = 0, guideHits = 0, guideMisses = 0, aiTaken = 0;
 let combo = 0, bestCombo = 0, judgements = [], beams = [];
 let bigComboShown = -1;
 let lastDraw = 0;
+let perfAcc = 0, perfFrames = 0;
 let strings = new Array(10).fill(0);
 let pointer = { x: innerWidth / 2, y: innerHeight / 2, active: false };
 let handed = false;
@@ -349,6 +362,7 @@ let actx = null, master, mixBus, comp, muteGain, reverb, delayNode, analyser, fr
 let schedulerId = null, step = 0, nextStep = 0;
 let started = false, ended = false, muted = false;
 let starting = false;
+let restarting = false;
 let paused = false, pauseAt = 0;
 let startPerf = 0, lastNoteAt = 0, lastMoveX = 0, lastMoveY = 0, lastAIAt = 0;
 let playerCount = 0, aiCount = 0;
@@ -867,6 +881,7 @@ function updateCarousel(){
 }
 
 function selectCarousel(i){
+  if (starting) return;
   carouselIndex = (i + THEME_ORDER.length) % THEME_ORDER.length;
   selectedThemeId = THEME_ORDER[carouselIndex];
   applyTheme(selectedThemeId);
@@ -1206,12 +1221,12 @@ function updateStats(){
         bigCombo.textContent = combo;
         bigCombo.classList.add('show');
         // 不再强制读 offsetWidth 触发布局；密集打击时这会造成主线程卡顿
-        if (bigCombo.animate){
+        if (!LITE && bigCombo.animate){
           bigCombo.animate([
             { transform: 'translate(-50%,0) scale(1.16)' },
             { transform: 'translate(-50%,0) scale(.92)' }
           ], { duration: 180, easing: 'ease-out' });
-        } else {
+        } else if (!LITE) {
           bigCombo.classList.remove('pop');
           void bigCombo.offsetWidth;
           bigCombo.classList.add('pop');
@@ -1837,7 +1852,7 @@ function drawBeams(){
   if (!beams.length) return;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const from = LITE ? Math.max(0, beams.length - 4) : 0;
+  const from = Math.max(0, beams.length - (LITE ? 4 : 8));
   for (let bi = from; bi < beams.length; bi++){
     const b = beams[bi];
     const a = Math.max(0, b.life / b.max);
@@ -2223,6 +2238,11 @@ async function start(themeId){
   stopCarousel();
   if (!actx) initAudio();
   try { await actx.resume(); } catch(e){}
+  // 点“再合奏一次 / 重新开始”时先回到 loading 主界面，避免加载期间只剩空画布（看起来像黑屏）
+  startScreen.classList.remove('hidden');
+  endScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
+  document.body.classList.remove('playing');
   const sb = $('startBtn');
   if (theme.audio){
     if (sb) sb.textContent = '加 载 原 曲 …';
@@ -2237,7 +2257,10 @@ async function start(themeId){
       audioTrack.playsInline = true;
       trackNode = actx.createMediaElementSource(audioTrack);
       trackNode.connect(trackGain);
-      await audioTrack.play();
+      await Promise.race([
+        audioTrack.play(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('audio start timeout')), 20000))
+      ]);
     } catch (e) {
       stopAudioTrack();
       if (sb) sb.textContent = `开 始 合 奏 · ${theme.name}`;
@@ -2247,6 +2270,7 @@ async function start(themeId){
     }
   }
   started = true; ended = false; handed = false;
+  perfAcc = 0; perfFrames = 0;
   paused = false; pauseAt = 0;
   playerCount = 0; aiCount = 0; currentAct = 0;
   playerMemory = []; aiLeadStep = 0; aiLineStep = 0; lastString = -1; lastNoteAt = 0;
@@ -2312,14 +2336,20 @@ function endPiece(){
 }
 
 async function again(){
-  pauseScreen.classList.add('hidden');
-  paused = false; pauseAt = 0;
-  endScreen.classList.add('hidden');
-  stopAudioTrack();
-  try { if (actx) await actx.close(); } catch(e){}
-  actx = null; started = false; ended = false; starting = false;
-  initAudio();
-  await start();
+  if (restarting || starting) return;
+  restarting = true;
+  try {
+    pauseScreen.classList.add('hidden');
+    paused = false; pauseAt = 0;
+    endScreen.classList.add('hidden');
+    stopAudioTrack();
+    try { if (actx) await actx.close(); } catch(e){}
+    actx = null; started = false; ended = false; starting = false;
+    initAudio();
+    await start();
+  } finally {
+    restarting = false;
+  }
 }
 
 function showTitle(){
@@ -2376,6 +2406,8 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
 canvas.addEventListener('pointerleave', () => { if (pointerLanes.size) { releaseAllPointers(); } });
+canvas.addEventListener('contextlost', e => { try { e.preventDefault(); } catch(_){} });
+canvas.addEventListener('contextrestored', () => { resize(); });
 
 addEventListener('keydown', e => {
   if (paused){
@@ -2431,7 +2463,8 @@ $('soundBtn').onclick = () => {
 function frame(t){
   try {
   const now = t / 1000;
-  const dt = lastFrame ? Math.min(0.05, now - lastFrame) : 0.016;
+  const raw = lastFrame ? now - lastFrame : 0;
+  const dt = raw ? Math.min(0.05, raw) : 0.016;
   lastFrame = now;
   if (started && !ended && !paused){
     updateGuide();
@@ -2450,6 +2483,14 @@ function frame(t){
   if (!lastDraw || now - lastDraw >= 0.015){
     draw(t);
     lastDraw = now;
+  }
+  // 真实设备上的持续低帧自动降级，不依赖设备型号
+  if (!LITE && started && !ended && !paused && raw > 0 && raw < 0.2){
+    perfAcc += raw; perfFrames++;
+    if (perfAcc >= 1.5){
+      if (perfAcc / perfFrames > 0.021) enableLiteMode();
+      perfAcc = 0; perfFrames = 0;
+    }
   }
   } catch (err) {
     // 单个渲染异常不应让整个 requestAnimationFrame 循环停掉（否则会黑屏）
