@@ -957,13 +957,17 @@ function playTone(midiNote, opts = {}){
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), when + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, when + attack + decay);
   let out = g;
+  let p = null;
   if (actx.createStereoPanner){
-    const p = actx.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8);
+    p = actx.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8);
     g.connect(p); out = p;
   }
   out.connect(mixBus);
   osc.connect(g);
   osc.start(when); osc.stop(when + attack + decay + 0.1);
+  osc.onended = () => {
+    try { osc.disconnect(); g.disconnect(); if (p) p.disconnect(); } catch(_){}
+  };
 }
 
 function playSax(midiNote, opts = {}){
@@ -984,8 +988,9 @@ function playSax(midiNote, opts = {}){
   lfoGain.gain.value = 4.5;
   lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
   let out = g;
+  let p = null;
   if (actx.createStereoPanner){
-    const p = actx.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8);
+    p = actx.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8);
     g.connect(p); out = p;
   }
   out.connect(mixBus);
@@ -993,6 +998,9 @@ function playSax(midiNote, opts = {}){
   osc.start(when); lfo.start(when);
   osc.stop(when + 0.05 + decay + 0.1);
   lfo.stop(when + 0.05 + decay + 0.1);
+  osc.onended = () => {
+    try { osc.disconnect(); f.disconnect(); g.disconnect(); lfo.disconnect(); lfoGain.disconnect(); if (p) p.disconnect(); } catch(_){}
+  };
 }
 
 function playAIVoice(midiNote, opts = {}){
@@ -1869,6 +1877,55 @@ function drawBeams(){
   ctx.restore();
 }
 
+function drawTrackDisc(el){
+  if (!started || ended) return;
+  const x = W - (W < 700 ? 46 : 58);
+  const y = W < 700 ? 78 : 92;
+  const R = W < 700 ? 17 : 20;
+  const progress = clamp(el / Math.max(1, TOTAL), 0, 1);
+  const ringColor = handed ? theme.palette.cool : theme.palette.warm;
+  const remaining = Math.max(0, TOTAL - el);
+  const sec = Math.ceil(remaining);
+  const time = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+  ctx.save();
+  // 环形进度
+  ctx.strokeStyle = 'rgba(255,255,255,.14)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, R + 5, 0, 6.283); ctx.stroke();
+  ctx.strokeStyle = `rgba(${ringColor},.9)`;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, R + 5, -Math.PI / 2, -Math.PI / 2 + progress * 6.283); ctx.stroke();
+
+  // 小 CD：旋转角度由播放时间驱动，暂停时会停住
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(el * 1.1);
+  ctx.fillStyle = 'rgba(12,18,30,.92)';
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.283); ctx.fill();
+  ctx.fillStyle = `rgba(${theme.palette.warm},.16)`;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, -0.9, -0.25); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = `rgba(${theme.palette.cool},.10)`;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, 1.8, 2.5); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.16)';
+  ctx.lineWidth = 1;
+  for (let r = R * 0.36; r < R; r += 3.5){
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(${theme.palette.warm},.86)`;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.20, 0, 6.283); ctx.fill();
+  ctx.fillStyle = 'rgba(6,10,16,.95)';
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.07, 0, 6.283); ctx.fill();
+  ctx.restore();
+
+  // 倒计时
+  ctx.fillStyle = 'rgba(255,255,255,.58)';
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`-${time}`, x, y + R + 16);
+  ctx.restore();
+}
+
 function drawGuide(el){
   if (!started) return;
   const hitY = HIT_Y;
@@ -2079,6 +2136,7 @@ function draw(t){
     g.addColorStop(0, `rgba(${theme.palette.cool},.05)`); g.addColorStop(1, `rgba(${theme.palette.warm},.04)`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
+  drawTrackDisc(currentElapsed());
   ctx.restore();
 }
 
