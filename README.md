@@ -7,6 +7,20 @@
 ![version](https://img.shields.io/badge/version-v0.9-informational)
 ![deps](https://img.shields.io/badge/deps-zero-success)
 
+## 项目速览
+
+- 3 首原创曲（总 10:42）、10 轨；短音 / 长按 / 双音和弦三种输入；
+- 离线分析 **1,112 个真实拍点 / 15 个段落边界**，引导音符直接落在拍点上；
+- AI 伙伴听玩家乐句、回应、漏拍补位、在曲中领奏；玩家可随时把主奏夺回；
+- 零依赖单文件 H5（约 125KB 不含音频）：Canvas 2D + Web Audio，PC / 移动端自测；
+- 当前为原型：**0 外部用户，尚未做可用性测试**；已知偶发黑屏仍在排查。
+
+## 预览
+
+![首页：三首原声的 CD 轮播](screenshots/home.png)
+
+![局内：引导音符、长按/和弦、AI 接管与 CD 进度](screenshots/game.png)
+
 ## 🎧 原声专辑（3 首）
 
 > 原曲为项目原创曲目；网页优先使用 64kbps Opus/WebM，Safari 回退到 96kbps AAC/M4A（`audio/`）。详见 [audio/README.md](audio/README.md)。
